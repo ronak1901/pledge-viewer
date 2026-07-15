@@ -2,8 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Pledge App — Viewer</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d3557">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Pledge Viewer">
 <style>
   :root {
     --bg: #f1faee;
@@ -14,35 +19,83 @@
     --border: #a8dadc;
     --text: #1d3557;
     --text-muted: #5a6b7d;
+    --success: #10b981;
+    --warning: #f59e0b;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background: var(--bg);
     color: var(--text);
-    padding: 20px 16px 60px;
+    padding-bottom: 70px;
+    -webkit-tap-highlight-color: transparent;
   }
-  h1 {
-    font-size: 20px;
-    margin: 0 0 4px;
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white;
+    padding: 16px;
+    text-align: center;
   }
-  .subtitle {
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header .subtitle { font-size: 12px; opacity: 0.85; margin-top: 2px; }
+
+  /* Tab bar */
+  .tab-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-top: 1px solid var(--border);
+    display: flex;
+    z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 4px 8px;
+    border: none;
+    background: none;
     color: var(--text-muted);
-    font-size: 14px;
-    margin: 0 0 24px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: color 0.15s;
   }
+  .tab svg { width: 22px; height: 22px; fill: currentColor; }
+  .tab.active { color: var(--accent); font-weight: 600; }
+  .tab:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Screens */
+  .screen { display: none; padding: 16px; }
+  .screen.active { display: block; }
+
+  /* Cards */
   .card {
     background: var(--card);
     border: 2px solid var(--border);
     border-radius: 14px;
-    padding: 20px;
-    margin-bottom: 16px;
-  }
-  button {
-    width: 100%;
     padding: 16px;
-    font-size: 16px;
+    margin-bottom: 12px;
+  }
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+  }
+
+  /* Buttons */
+  button.primary {
+    width: 100%;
+    padding: 14px;
+    font-size: 15px;
     font-weight: 600;
     border-radius: 10px;
     border: none;
@@ -50,218 +103,800 @@
     color: white;
     cursor: pointer;
   }
-  button:disabled {
-    background: #b7c3cf;
-    cursor: not-allowed;
-  }
-  button:active:not(:disabled) {
-    background: var(--danger);
-  }
-  .status {
-    font-size: 14px;
-    color: var(--text-muted);
-    margin-top: 12px;
-    line-height: 1.5;
-    white-space: pre-line;
-  }
-  .status.error {
-    color: var(--danger);
-  }
-  .summary {
-    display: none;
-  }
-  .summary.show {
-    display: block;
-  }
-  .stat-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
+  button.primary:active:not(:disabled) { background: var(--danger); }
+  button.primary:disabled { background: #b7c3cf; cursor: not-allowed; }
+
+  /* Inputs */
+  input[type="text"], input[type="date"], select {
+    width: 100%;
+    padding: 12px;
     font-size: 15px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    background: white;
+    color: var(--text);
+    outline: none;
+    font-family: inherit;
   }
-  .stat-row:last-child {
-    border-bottom: none;
-  }
-  .stat-label {
-    color: var(--text-muted);
-  }
-  .stat-value {
-    font-weight: 600;
-  }
-  .filename {
+  input:focus { border-color: var(--accent); }
+
+  /* Status / messages */
+  .status {
     font-size: 13px;
     color: var(--text-muted);
-    margin-top: 4px;
-    word-break: break-all;
+    margin-top: 10px;
+    line-height: 1.4;
+    white-space: pre-line;
   }
+  .status.error { color: var(--danger); }
+  .empty-state {
+    text-align: center;
+    padding: 40px 16px;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge.active { background: #dcfce7; color: #16a34a; }
+  .badge.released { background: #fee2e2; color: #dc2626; }
+
+  /* Search autocomplete */
+  .search-wrapper { position: relative; }
+  .autocomplete-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: white;
+    border: 2px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    max-height: 240px;
+    overflow-y: auto;
+    z-index: 50;
+    display: none;
+  }
+  .autocomplete-list.show { display: block; }
+  .autocomplete-item {
+    padding: 12px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .autocomplete-item:last-child { border-bottom: none; }
+  .autocomplete-item:active { background: #f0f9ff; }
+  .autocomplete-item .name { font-weight: 600; color: var(--accent); }
+  .autocomplete-item .sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Pledge card */
+  .pledge-card {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .pledge-card .row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    padding: 3px 0;
+  }
+  .pledge-card .label { color: var(--text-muted); }
+  .pledge-card .value { font-weight: 500; text-align: right; }
+  .pledge-card .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 8px 0;
+  }
+  .pledge-card .pledge-num {
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--accent);
+  }
+
+  /* Totals row */
+  .totals {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .totals .total-item {
+    flex: 1;
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .totals .total-label {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .totals .total-value {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-top: 2px;
+  }
+
+  /* Report section */
+  .report-section { margin-bottom: 16px; }
+  .report-section h3 {
+    font-size: 14px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid var(--border);
+  }
+  .report-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+  .report-item .ri-name { font-weight: 600; color: var(--accent); }
+  .report-item .ri-detail { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+  .report-item .ri-amount { font-weight: 600; font-size: 15px; color: var(--text); float: right; }
+  .report-totals {
+    background: var(--card);
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    padding: 12px;
+    margin-top: 12px;
+  }
+  .report-totals .rt-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    padding: 4px 0;
+  }
+  .report-totals .rt-row .rt-label { color: var(--text-muted); }
+  .report-totals .rt-row .rt-value { font-weight: 600; }
+
+  /* Settings */
+  .settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-label { color: var(--text-muted); }
+  .settings-value { font-weight: 500; }
+
+  /* Loading spinner */
+  .spinner {
+    width: 24px;
+    height: 24px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
 
-<h1>Pledge App — Phone Viewer</h1>
-<p class="subtitle">Step 1: connect to Google Drive and load the database.</p>
-
-<div class="card">
-  <button id="connectBtn" disabled>Loading Google APIs…</button>
-  <div id="status" class="status">Preparing…</div>
+<div class="header">
+  <h1>Pledge App — Viewer</h1>
+  <div class="subtitle" id="headerSubtitle">Loading Google APIs...</div>
 </div>
 
-<div class="card summary" id="summaryCard">
-  <div class="stat-row">
-    <span class="stat-label">Customers</span>
-    <span class="stat-value" id="custCount">—</span>
+<!-- ==================== SCREEN: Connect ==================== -->
+<div class="screen active" id="connect-screen">
+  <div class="card">
+    <button class="primary" id="connectBtn" disabled>Loading Google APIs...</button>
+    <div id="status" class="status">Preparing...</div>
   </div>
-  <div class="stat-row">
-    <span class="stat-label">Pledges</span>
-    <span class="stat-value" id="pledgeCount">—</span>
-  </div>
-  <div class="stat-row">
-    <span class="stat-label">Active pledges</span>
-    <span class="stat-value" id="activeCount">—</span>
-  </div>
-  <div class="filename" id="fileInfo"></div>
 </div>
 
-<!-- ===================================================================
-     CONFIGURATION — fill these in once, from your Google Cloud project.
-     See SETUP_PHONE_VIEWER.md for exactly where to get these values.
-     =================================================================== -->
+<!-- ==================== SCREEN: Search ==================== -->
+<div class="screen" id="search-screen">
+  <div class="search-wrapper">
+    <input type="text" id="searchInput" placeholder="Search by name, city, or phone..." autocomplete="off">
+    <div class="autocomplete-list" id="autocompleteList"></div>
+  </div>
+  <div id="searchResults"></div>
+</div>
+
+<!-- ==================== SCREEN: History ==================== -->
+<div class="screen" id="history-screen">
+  <div id="historyContent">
+    <div class="empty-state">Select a customer from the Search tab to view their pledge history.</div>
+  </div>
+</div>
+
+<!-- ==================== SCREEN: Report ==================== -->
+<div class="screen" id="report-screen">
+  <div class="card" style="padding:12px;">
+    <label style="font-size:13px;color:var(--text-muted);display:block;margin-bottom:4px;">Select Date</label>
+    <input type="date" id="reportDate">
+    <button class="primary" id="reportBtn" style="margin-top:10px;">Show Report</button>
+  </div>
+  <div id="reportContent" style="margin-top:12px;"></div>
+</div>
+
+<!-- ==================== SCREEN: Settings ==================== -->
+<div class="screen" id="settings-screen">
+  <div class="card">
+    <div class="settings-row">
+      <span class="settings-label">Database</span>
+      <span class="settings-value" id="settingsDb">—</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">Customers</span>
+      <span class="settings-value" id="settingsCust">—</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">Total Pledges</span>
+      <span class="settings-value" id="settingsPledges">—</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">Active Pledges</span>
+      <span class="settings-value" id="settingsActive">—</span>
+    </div>
+    <div class="settings-row">
+      <span class="settings-label">Last Synced</span>
+      <span class="settings-value" id="settingsSynced">—</span>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB BAR ==================== -->
+<nav class="tab-bar">
+  <button class="tab active" data-screen="search" id="tabSearch">
+    <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+    Search
+  </button>
+  <button class="tab" data-screen="history" id="tabHistory" disabled>
+    <svg viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0013 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+    History
+  </button>
+  <button class="tab" data-screen="report" id="tabReport">
+    <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+    Report
+  </button>
+  <button class="tab" data-screen="settings" id="tabSettings">
+    <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1115.6 12 3.611 3.611 0 0112 15.6z"/></svg>
+    Settings
+  </button>
+</nav>
+
+<!-- ==================== SCRIPTS ==================== -->
 <script>
-  const CONFIG = {
-  CLIENT_ID: "88502711511-q563i02chse37k2lp0du66ib5blauetp.apps.googleusercontent.com",  // from step 2
-  API_KEY: "AIzaSyCUsXOV0yKaWDhBddPYLRC6jJPpdLaSfY8",  // from step 3
+const CONFIG = {
+  CLIENT_ID: "88502711511-q563i02chse37k2lp0du66ib5blauetp.apps.googleusercontent.com",
+  API_KEY: "AIzaSyCUsXOV0yKaWDhBddPYLRC6jJPpdLaSfY8",
   SCOPES: "https://www.googleapis.com/auth/drive.file",
 };
 
-</script>
+let tokenClient = null;
+let accessToken = null;
+let gapiReady = false;
+let gisReady = false;
+let SQL = null;
+let db = null;
+let currentFileName = "";
 
-<script>
-  let tokenClient = null;
-  let accessToken = null;
-  let gapiReady = false;
-  let gisReady = false;
-  let SQL = null;
-  let db = null;
+// Selected customer state
+let selectedCustomerRowId = null;
+let selectedCustomerName = null;
 
-  const connectBtn = document.getElementById("connectBtn");
-  const statusEl = document.getElementById("status");
-  const summaryCard = document.getElementById("summaryCard");
+// ==================== UTILITY FUNCTIONS ====================
 
-  function setStatus(msg, isError) {
-    statusEl.textContent = msg;
-    statusEl.className = isError ? "status error" : "status";
+function parseDate(str) {
+  if (!str) return new Date(0);
+  const parts = str.split("-");
+  if (parts.length !== 3) return new Date(0);
+  return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+}
+
+function fmtDate(d) {
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return dd + "-" + mm + "-" + yyyy;
+}
+
+function displayDate(str) {
+  const d = parseDate(str);
+  if (d.getTime() === 0) return str;
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+}
+
+function fmtNum(n) {
+  return Math.round(n).toLocaleString("en-IN");
+}
+
+function calcInterest(amount, roi, pledgeDateStr, endDateStr, advanceInterest, status) {
+  const pleDate = parseDate(pledgeDateStr);
+  const relDate = parseDate(endDateStr);
+  const diffMs = relDate - pleDate;
+  const diffDays = Math.round(diffMs / 86400000) + 1;
+  const months = Math.floor(diffDays / 29.5);
+  const days = Math.floor(diffDays % 29.5);
+  const p = parseFloat(amount) || 0;
+  const r = parseFloat(roi) || 0;
+  const adv = parseFloat(advanceInterest) || 0;
+
+  let interest = 0;
+  if (months === 0 && days <= 30) {
+    interest = p * r / 100;
+  } else if (months < 12) {
+    interest = (p * months * r) / 100;
+    interest += (((p * r) / 100) / 30) * days;
+  } else {
+    const t1 = diffDays / 29.5;
+    const rr = r * 12;
+    interest = (p * Math.pow((1 + rr / 100), (t1 / 12))) - p;
   }
+  return interest;
+}
 
-  function maybeEnableButton() {
-    if (gapiReady && gisReady) {
-      connectBtn.disabled = false;
-      connectBtn.textContent = "Connect & choose database";
-      setStatus("Ready. Tap the button to sign in and pick your .db file.");
+function debounce(fn, ms) {
+  let timer;
+  return function(...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), ms);
+  };
+}
+
+function todayStr() {
+  return fmtDate(new Date());
+}
+
+// ==================== SCREEN NAVIGATION ====================
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id + "-screen").classList.add("active");
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  const tab = document.querySelector('.tab[data-screen="' + id + '"]');
+  if (tab) tab.classList.add("active");
+}
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", function() {
+    if (this.disabled) return;
+    showScreen(this.dataset.screen);
+  });
+});
+
+// ==================== CONNECT / DRIVE ====================
+
+const connectBtn = document.getElementById("connectBtn");
+const statusEl = document.getElementById("status");
+const headerSubtitle = document.getElementById("headerSubtitle");
+
+function setStatus(msg, isError) {
+  statusEl.textContent = msg;
+  statusEl.className = isError ? "status error" : "status";
+}
+
+function maybeEnableButton() {
+  if (gapiReady && gisReady) {
+    connectBtn.disabled = false;
+    connectBtn.textContent = "Connect & choose database";
+    setStatus("Tap the button to sign in and pick your .db file.");
+  }
+}
+
+function onGapiLoaded() {
+  gapi.load("client:picker", async () => {
+    try {
+      await gapi.client.init({
+        apiKey: CONFIG.API_KEY,
+        discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"],
+      });
+      gapiReady = true;
+      maybeEnableButton();
+    } catch (err) {
+      setStatus("Failed to initialize Google API client: " + err.message, true);
     }
+  });
+}
+
+function onGisLoaded() {
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CONFIG.CLIENT_ID,
+    scope: CONFIG.SCOPES,
+    callback: "",
+  });
+  gisReady = true;
+  maybeEnableButton();
+}
+
+connectBtn.addEventListener("click", () => {
+  tokenClient.callback = async (resp) => {
+    if (resp.error) {
+      setStatus("Sign-in cancelled or failed: " + resp.error, true);
+      return;
+    }
+    accessToken = resp.access_token;
+    showPicker();
+  };
+  tokenClient.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+});
+
+function showPicker() {
+  setStatus("Choose your .db file in the picker...");
+  const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+    .setIncludeFolders(true)
+    .setSelectFolderEnabled(false);
+  const picker = new google.picker.PickerBuilder()
+    .setOAuthToken(accessToken)
+    .setDeveloperKey(CONFIG.API_KEY)
+    .addView(view)
+    .setCallback(pickerCallback)
+    .build();
+  picker.setVisible(true);
+}
+
+async function pickerCallback(data) {
+  if (data.action === google.picker.Action.PICKED) {
+    const file = data.docs[0];
+    await downloadAndLoad(file.id, file.name);
+  } else if (data.action === google.picker.Action.CANCEL) {
+    setStatus("No file selected.");
+  }
+}
+
+async function downloadAndLoad(fileId, fileName) {
+  try {
+    setStatus("Downloading " + fileName + " ...");
+    const res = await fetch(
+      "https://www.googleapis.com/drive/v3/files/" + fileId + "?alt=media",
+      { headers: { Authorization: "Bearer " + accessToken } }
+    );
+    if (!res.ok) {
+      throw new Error("Drive download failed (HTTP " + res.status + ")");
+    }
+    const buf = await res.arrayBuffer();
+
+    setStatus("Opening database...");
+    if (!SQL) {
+      SQL = await initSqlJs({
+        locateFile: (f) => "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/" + f,
+      });
+    }
+    db = new SQL.Database(new Uint8Array(buf));
+    currentFileName = fileName;
+
+    onDatabaseLoaded(fileName);
+  } catch (err) {
+    setStatus("Could not load the database: " + err.message, true);
+  }
+}
+
+function onDatabaseLoaded(fileName) {
+  headerSubtitle.textContent = "Database: " + fileName;
+
+  // Update settings
+  document.getElementById("settingsDb").textContent = fileName;
+  const custCount = db.exec("SELECT COUNT(*) FROM CustomerDetails")[0].values[0][0];
+  const pledgeCount = db.exec("SELECT COUNT(*) FROM PledgeDetails")[0].values[0][0];
+  const activeRows = db.exec("SELECT COUNT(*) FROM PledgeDetails WHERE Status = '1'");
+  const activeCount = activeRows.length ? activeRows[0].values[0][0] : 0;
+  document.getElementById("settingsCust").textContent = custCount;
+  document.getElementById("settingsPledges").textContent = pledgeCount;
+  document.getElementById("settingsActive").textContent = activeCount;
+  document.getElementById("settingsSynced").textContent = new Date().toLocaleTimeString();
+
+  // Load customer list for autocomplete
+  loadCustomerList();
+
+  // History tab stays disabled until a customer is selected
+
+  // Set default report date to today
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, "0");
+  const dd = String(today.getDate()).padStart(2, "0");
+  document.getElementById("reportDate").value = yyyy + "-" + mm + "-" + dd;
+
+  // Switch to search screen
+  showScreen("search");
+}
+
+// ==================== SEARCH SCREEN ====================
+
+const searchInput = document.getElementById("searchInput");
+const autocompleteList = document.getElementById("autocompleteList");
+const searchResults = document.getElementById("searchResults");
+
+const allCustomers = [];
+function loadCustomerList() {
+  if (!db) return;
+  const rows = db.exec("SELECT rowid, CustomerName, FatherName, City, PhoneNo FROM CustomerDetails ORDER BY CustomerName");
+  if (!rows.length) return;
+  rows[0].values.forEach(r => {
+    allCustomers.push({ rowid: r[0], name: r[1], father: r[2], city: r[3], phone: r[4] });
+  });
+}
+
+function doSearch(query) {
+  const q = query.toLowerCase().trim();
+  if (q.length < 2) {
+    autocompleteList.classList.remove("show");
+    return;
+  }
+  const matches = allCustomers.filter(c =>
+    (c.name && c.name.toLowerCase().includes(q)) ||
+    (c.city && c.city.toLowerCase().includes(q)) ||
+    (c.phone && c.phone.toLowerCase().includes(q))
+  ).slice(0, 20);
+
+  if (matches.length === 0) {
+    autocompleteList.classList.remove("show");
+    return;
   }
 
-  function onGapiLoaded() {
-    gapi.load("client:picker", async () => {
-      try {
-        await gapi.client.init({
-          apiKey: CONFIG.API_KEY,
-          discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"],
-        });
-        gapiReady = true;
-        maybeEnableButton();
-      } catch (err) {
-        setStatus("Failed to initialize Google API client: " + err.message, true);
-      }
-    });
-  }
+  autocompleteList.innerHTML = matches.map(c =>
+    '<div class="autocomplete-item" data-rowid="' + c.rowid + '" data-name="' + escapeHtml(c.name) + '">' +
+      '<div class="name">' + escapeHtml(c.name) + '</div>' +
+      '<div class="sub">' + escapeHtml(c.father || "") + (c.city ? " — " + escapeHtml(c.city) : "") + (c.phone ? " — " + escapeHtml(c.phone) : "") + '</div>' +
+    '</div>'
+  ).join("");
+  autocompleteList.classList.add("show");
+}
 
-  function onGisLoaded() {
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CONFIG.CLIENT_ID,
-      scope: CONFIG.SCOPES,
-      callback: "", // set per-request below
-    });
-    gisReady = true;
-    maybeEnableButton();
-  }
+function escapeHtml(s) {
+  if (!s) return "";
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
 
-  connectBtn.addEventListener("click", () => {
-    tokenClient.callback = async (resp) => {
-      if (resp.error) {
-        setStatus("Sign-in was cancelled or failed: " + resp.error, true);
-        return;
-      }
-      accessToken = resp.access_token;
-      showPicker();
-    };
-    tokenClient.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+function selectCustomer(rowid, name) {
+  selectedCustomerRowId = rowid;
+  selectedCustomerName = name;
+  searchInput.value = name;
+  autocompleteList.classList.remove("show");
+  loadHistory(rowid, name);
+  document.getElementById("tabHistory").disabled = false;
+  showScreen("history");
+}
+
+searchInput.addEventListener("input", debounce(function() {
+  doSearch(this.value);
+}, 200));
+
+searchInput.addEventListener("focus", function() {
+  if (this.value.length >= 2) doSearch(this.value);
+});
+
+document.addEventListener("click", function(e) {
+  if (!e.target.closest(".search-wrapper")) {
+    autocompleteList.classList.remove("show");
+  }
+});
+
+autocompleteList.addEventListener("click", function(e) {
+  const item = e.target.closest(".autocomplete-item");
+  if (!item) return;
+  selectCustomer(parseInt(item.dataset.rowid), item.dataset.name);
+});
+
+// ==================== HISTORY SCREEN ====================
+
+const historyContent = document.getElementById("historyContent");
+
+function loadHistory(rowid, customerName) {
+  if (!db) return;
+
+  // Get customer details
+  const custRows = db.exec(
+    "SELECT CustomerName, FatherName, DoorNo, Street, City, Pincode, PhoneNo, PhNo " +
+    "FROM CustomerDetails WHERE rowid = " + rowid
+  );
+  if (!custRows.length || !custRows[0].values.length) {
+    historyContent.innerHTML = '<div class="empty-state">Customer not found.</div>';
+    return;
+  }
+  const c = custRows[0].values[0];
+
+  // Get pledges
+  const pledgeRows = db.exec(
+    "SELECT PledgeNum, PledgeDate, AD1, AD2, AD3, Amount, GWt, NWt, " +
+    "ReleaseDate, InterestCollected, Status, RateOfInterest, AdvanceInterest, NOP " +
+    "FROM PledgeDetails WHERE CustomerId = " + rowid + " ORDER BY PledgeDate DESC"
+  );
+  const pledges = pledgeRows.length ? pledgeRows[0].values : [];
+
+  const now = todayStr();
+
+  // Calculate totals
+  let totalAmount = 0, totalInterest = 0, totalAdvance = 0, totalDue = 0;
+  pledges.forEach(p => {
+    const amt = parseFloat(p[5]) || 0;
+    const adv = parseFloat(p[12]) || 0;
+    const roi = p[11];
+    const status = p[10];
+    totalAmount += amt;
+    totalAdvance += adv;
+
+    if (status === "1") {
+      const interest = calcInterest(p[5], roi, p[1], now, p[12], "1");
+      totalInterest += interest;
+      totalDue += amt + interest - adv;
+    } else {
+      const ic = parseFloat(p[9]) || 0;
+      totalInterest += ic;
+      totalDue += amt + ic - adv;
+    }
   });
 
-  function showPicker() {
-    setStatus("Choose your .db file in the picker…");
-    const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
-      .setIncludeFolders(true)
-      .setSelectFolderEnabled(false);
-    const picker = new google.picker.PickerBuilder()
-      .setOAuthToken(accessToken)
-      .setDeveloperKey(CONFIG.API_KEY)
-      .addView(view)
-      .setCallback(pickerCallback)
-      .build();
-    picker.setVisible(true);
-  }
+  let html = "";
 
-  async function pickerCallback(data) {
-    if (data.action === google.picker.Action.PICKED) {
-      const file = data.docs[0];
-      await downloadAndLoad(file.id, file.name);
-    } else if (data.action === google.picker.Action.CANCEL) {
-      setStatus("No file selected.");
-    }
-  }
+  // Customer header card
+  html += '<div class="card">';
+  html += '<div class="card-header"><div>';
+  html += '<div style="font-size:17px;font-weight:700;color:var(--accent);">' + escapeHtml(c[0]) + '</div>';
+  html += '<div style="font-size:13px;color:var(--text-muted);margin-top:2px;">Father/Husband: ' + escapeHtml(c[1]) + '</div>';
+  html += '</div></div>';
+  html += '<div style="font-size:13px;color:var(--text-muted);margin-top:8px;line-height:1.6;">';
+  if (c[2] || c[3]) html += escapeHtml(c[2] || "") + (c[3] ? ", " + escapeHtml(c[3]) : "") + '<br>';
+  html += escapeHtml(c[4] || "");
+  if (c[5]) html += ' — ' + escapeHtml(c[5]);
+  html += '<br>';
+  if (c[6]) html += 'Phone: ' + escapeHtml(c[6]);
+  if (c[7]) html += ' / ' + escapeHtml(c[7]);
+  html += '</div></div>';
 
-  async function downloadAndLoad(fileId, fileName) {
-    try {
-      setStatus("Downloading " + fileName + " …");
-      const res = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
-        { headers: { Authorization: "Bearer " + accessToken } }
-      );
-      if (!res.ok) {
-        throw new Error("Drive download failed (HTTP " + res.status + ")");
+  // Totals
+  html += '<div class="totals">';
+  html += '<div class="total-item"><div class="total-label">Amount</div><div class="total-value">' + fmtNum(totalAmount) + '</div></div>';
+  html += '<div class="total-item"><div class="total-label">Interest</div><div class="total-value">' + fmtNum(totalInterest - totalAdvance) + '</div></div>';
+  html += '<div class="total-item"><div class="total-label">Due</div><div class="total-value">' + fmtNum(totalDue) + '</div></div>';
+  html += '</div>';
+
+  // Pledge cards
+  if (pledges.length === 0) {
+    html += '<div class="empty-state">No pledges found for this customer.</div>';
+  } else {
+    pledges.forEach(p => {
+      const status = p[10];
+      const isActive = status === "1";
+      const badgeClass = isActive ? "active" : "released";
+      const badgeText = isActive ? "ACTIVE" : "RELEASED";
+      const article = [p[2], p[3], p[4]].filter(Boolean).join(" ");
+
+      let endDate, interest, months, days;
+      if (isActive) {
+        endDate = now;
+        interest = calcInterest(p[5], p[11], p[1], now, p[12], "1");
+      } else {
+        endDate = p[8] || now;
+        interest = calcInterest(p[5], p[11], p[1], p[8] || p[1], p[12], "0");
       }
-      const buf = await res.arrayBuffer();
 
-      setStatus("Opening database…");
-      if (!SQL) {
-        SQL = await initSqlJs({
-          locateFile: (f) => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}`,
-        });
-      }
-      db = new SQL.Database(new Uint8Array(buf));
+      const pleDate = parseDate(p[1]);
+      const enDate = parseDate(endDate);
+      const diffMs = enDate - pleDate;
+      const diffDays = Math.round(diffMs / 86400000) + 1;
+      months = Math.floor(diffDays / 29.5);
+      days = Math.floor(diffDays % 29.5);
 
-      showSummary(fileName);
-      setStatus("Loaded successfully.");
-    } catch (err) {
-      setStatus("Could not load the database: " + err.message, true);
-    }
+      const adv = parseFloat(p[12]) || 0;
+      const amt = parseFloat(p[5]) || 0;
+
+      html += '<div class="pledge-card">';
+      html += '<div class="card-header"><span class="pledge-num">#' + escapeHtml(p[0]) + '</span><span class="badge ' + badgeClass + '">' + badgeText + '</span></div>';
+      html += '<div class="row"><span class="label">Date</span><span class="value">' + displayDate(p[1]) + '</span></div>';
+      if (article) html += '<div class="row"><span class="label">Article</span><span class="value">' + escapeHtml(article) + '</span></div>';
+      html += '<div class="row"><span class="label">Amount</span><span class="value">&#8377;' + fmtNum(amt) + '</span></div>';
+      html += '<div class="row"><span class="label">Rate</span><span class="value">' + escapeHtml(p[11]) + '%</span></div>';
+      html += '<div class="row"><span class="label">Weight</span><span class="value">' + escapeHtml(p[6]) + ' / ' + escapeHtml(p[7]) + '</span></div>';
+      html += '<div class="row"><span class="label">NOP</span><span class="value">' + escapeHtml(p[13]) + '</span></div>';
+      html += '<hr class="divider">';
+      html += '<div class="row"><span class="label">Held</span><span class="value">' + months + 'm ' + days + 'd</span></div>';
+      html += '<div class="row"><span class="label">Interest</span><span class="value">&#8377;' + fmtNum(interest) + '</span></div>';
+      if (adv > 0) html += '<div class="row"><span class="label">Advance Int.</span><span class="value">&#8377;' + fmtNum(adv) + '</span></div>';
+      if (!isActive && p[8]) html += '<div class="row"><span class="label">Released</span><span class="value">' + displayDate(p[8]) + '</span></div>';
+      const due = amt + interest - adv;
+      html += '<div class="row" style="font-weight:600;margin-top:4px;"><span class="label">Total Due</span><span class="value" style="color:var(--accent);">&#8377;' + fmtNum(due) + '</span></div>';
+      html += '</div>';
+    });
   }
 
-  function showSummary(fileName) {
-    const custCount = db.exec("SELECT COUNT(*) FROM CustomerDetails")[0].values[0][0];
-    const pledgeCount = db.exec("SELECT COUNT(*) FROM PledgeDetails")[0].values[0][0];
-    const activeRows = db.exec(
-      "SELECT COUNT(*) FROM PledgeDetails WHERE Status = '1'"
-    );
-    const activeCount = activeRows.length ? activeRows[0].values[0][0] : 0;
+  historyContent.innerHTML = html;
+}
 
-    document.getElementById("custCount").textContent = custCount;
-    document.getElementById("pledgeCount").textContent = pledgeCount;
-    document.getElementById("activeCount").textContent = activeCount;
-    document.getElementById("fileInfo").textContent = "Source: " + fileName;
-    summaryCard.classList.add("show");
+// ==================== REPORT SCREEN ====================
+
+const reportDate = document.getElementById("reportDate");
+const reportBtn = document.getElementById("reportBtn");
+const reportContent = document.getElementById("reportContent");
+
+reportBtn.addEventListener("click", loadReport);
+
+function loadReport() {
+  if (!db) return;
+
+  const val = reportDate.value;
+  if (!val) {
+    reportContent.innerHTML = '<div class="empty-state">Please select a date.</div>';
+    return;
   }
+
+  const dateStr = val.split("-").reverse().join("-");
+
+  // Pledges on date
+  const pledgeRows = db.exec(
+    "SELECT c.CustomerName, c.FatherName, c.City, p.PledgeNum, p.AD1, p.GWt, p.Amount " +
+    "FROM PledgeDetails p JOIN CustomerDetails c ON p.CustomerId = c.rowid " +
+    "WHERE p.PledgeDate = '" + dateStr + "' ORDER BY c.CustomerName"
+  );
+  const pledges = pledgeRows.length ? pledgeRows[0].values : [];
+
+  // Releases on date
+  const releaseRows = db.exec(
+    "SELECT c.CustomerName, p.PledgeNum, p.PledgeDate, p.Amount " +
+    "FROM PledgeDetails p JOIN CustomerDetails c ON p.CustomerId = c.rowid " +
+    "WHERE p.Status = '0' AND p.ReleaseDate = '" + dateStr + "' ORDER BY c.CustomerName"
+  );
+  const releases = releaseRows.length ? releaseRows[0].values : [];
+
+  let html = "";
+
+  // Pledges section
+  html += '<div class="report-section"><h3>Pledges Created (' + pledges.length + ')</h3>';
+  if (pledges.length === 0) {
+    html += '<div class="empty-state" style="padding:16px;">No pledges created on this date.</div>';
+  } else {
+    let pledgeTotal = 0;
+    pledges.forEach(p => {
+      const amt = parseFloat(p[6]) || 0;
+      pledgeTotal += amt;
+      html += '<div class="report-item">';
+      html += '<span class="ri-amount">&#8377;' + fmtNum(amt) + '</span>';
+      html += '<div class="ri-name">' + escapeHtml(p[0]) + '</div>';
+      html += '<div class="ri-detail">#' + escapeHtml(p[3]) + ' — ' + escapeHtml(p[4] || "") + (p[5] ? ' — ' + escapeHtml(p[5]) : '') + '</div>';
+      html += '<div class="ri-detail">' + escapeHtml(p[1] || "") + (p[2] ? ', ' + escapeHtml(p[2]) : '') + '</div>';
+      html += '</div>';
+    });
+    html += '<div class="report-totals"><div class="rt-row"><span class="rt-label">Total Pledged</span><span class="rt-value">&#8377;' + fmtNum(pledgeTotal) + '</span></div></div>';
+  }
+  html += '</div>';
+
+  // Releases section
+  html += '<div class="report-section"><h3>Releases (' + releases.length + ')</h3>';
+  if (releases.length === 0) {
+    html += '<div class="empty-state" style="padding:16px;">No releases on this date.</div>';
+  } else {
+    let releaseTotal = 0;
+    releases.forEach(r => {
+      const amt = parseFloat(r[3]) || 0;
+      releaseTotal += amt;
+      html += '<div class="report-item">';
+      html += '<span class="ri-amount">&#8377;' + fmtNum(amt) + '</span>';
+      html += '<div class="ri-name">' + escapeHtml(r[0]) + '</div>';
+      html += '<div class="ri-detail">Pledge #' + escapeHtml(r[1]) + ' (opened ' + displayDate(r[2]) + ')</div>';
+      html += '</div>';
+    });
+    html += '<div class="report-totals"><div class="rt-row"><span class="rt-label">Total Released</span><span class="rt-value">&#8377;' + fmtNum(releaseTotal) + '</span></div></div>';
+  }
+  html += '</div>';
+
+  reportContent.innerHTML = html;
+}
+
+// ==================== INIT ====================
+
+// Customer list is loaded in onDatabaseLoaded() after db is ready
 </script>
 
 <script src="https://accounts.google.com/gsi/client" async defer onload="onGisLoaded()"></script>
