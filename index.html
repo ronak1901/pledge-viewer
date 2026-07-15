@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pledge App — Viewer</title>
+<style>
+  :root {
+    --bg: #f1faee;
+    --card: #ffffff;
+    --accent: #1d3557;
+    --accent-2: #457b9d;
+    --danger: #e63946;
+    --border: #a8dadc;
+    --text: #1d3557;
+    --text-muted: #5a6b7d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px 16px 60px;
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0 0 4px;
+  }
+  .subtitle {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin: 0 0 24px;
+  }
+  .card {
+    background: var(--card);
+    border: 2px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  button {
+    width: 100%;
+    padding: 16px;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 10px;
+    border: none;
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+  }
+  button:disabled {
+    background: #b7c3cf;
+    cursor: not-allowed;
+  }
+  button:active:not(:disabled) {
+    background: var(--danger);
+  }
+  .status {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin-top: 12px;
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+  .status.error {
+    color: var(--danger);
+  }
+  .summary {
+    display: none;
+  }
+  .summary.show {
+    display: block;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+  }
+  .stat-row:last-child {
+    border-bottom: none;
+  }
+  .stat-label {
+    color: var(--text-muted);
+  }
+  .stat-value {
+    font-weight: 600;
+  }
+  .filename {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<h1>Pledge App — Phone Viewer</h1>
+<p class="subtitle">Step 1: connect to Google Drive and load the database.</p>
+
+<div class="card">
+  <button id="connectBtn" disabled>Loading Google APIs…</button>
+  <div id="status" class="status">Preparing…</div>
+</div>
+
+<div class="card summary" id="summaryCard">
+  <div class="stat-row">
+    <span class="stat-label">Customers</span>
+    <span class="stat-value" id="custCount">—</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Pledges</span>
+    <span class="stat-value" id="pledgeCount">—</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Active pledges</span>
+    <span class="stat-value" id="activeCount">—</span>
+  </div>
+  <div class="filename" id="fileInfo"></div>
+</div>
+
+<!-- ===================================================================
+     CONFIGURATION — fill these in once, from your Google Cloud project.
+     See SETUP_PHONE_VIEWER.md for exactly where to get these values.
+     =================================================================== -->
+<script>
+  const CONFIG = {
+  CLIENT_ID: "88502711511-q563i02chse37k2lp0du66ib5blauetp.apps.googleusercontent.com",  // from step 2
+  API_KEY: "AIzaSyCUsXOV0yKaWDhBddPYLRC6jJPpdLaSfY8",  // from step 3
+  SCOPES: "https://www.googleapis.com/auth/drive.file",
+};
+</script>
+
+<script src="https://accounts.google.com/gsi/client" async defer onload="onGisLoaded()"></script>
+<script src="https://apis.google.com/js/api.js" onload="onGapiLoaded()"></script>
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
+
+<script>
+  let tokenClient = null;
+  let accessToken = null;
+  let gapiReady = false;
+  let gisReady = false;
+  let SQL = null;
+  let db = null;
+
+  const connectBtn = document.getElementById("connectBtn");
+  const statusEl = document.getElementById("status");
+  const summaryCard = document.getElementById("summaryCard");
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg;
+    statusEl.className = isError ? "status error" : "status";
+  }
+
+  function maybeEnableButton() {
+    if (gapiReady && gisReady) {
+      connectBtn.disabled = false;
+      connectBtn.textContent = "Connect & choose database";
+      setStatus("Ready. Tap the button to sign in and pick your .db file.");
+    }
+  }
+
+  function onGapiLoaded() {
+    gapi.load("client:picker", async () => {
+      try {
+        await gapi.client.init({
+          apiKey: CONFIG.API_KEY,
+          discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"],
+        });
+        gapiReady = true;
+        maybeEnableButton();
+      } catch (err) {
+        setStatus("Failed to initialize Google API client: " + err.message, true);
+      }
+    });
+  }
+
+  function onGisLoaded() {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CONFIG.CLIENT_ID,
+      scope: CONFIG.SCOPES,
+      callback: "", // set per-request below
+    });
+    gisReady = true;
+    maybeEnableButton();
+  }
+
+  connectBtn.addEventListener("click", () => {
+    tokenClient.callback = async (resp) => {
+      if (resp.error) {
+        setStatus("Sign-in was cancelled or failed: " + resp.error, true);
+        return;
+      }
+      accessToken = resp.access_token;
+      showPicker();
+    };
+    tokenClient.requestAccessToken({ prompt: accessToken ? "" : "consent" });
+  });
+
+  function showPicker() {
+    setStatus("Choose your .db file in the picker…");
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(false);
+    const picker = new google.picker.PickerBuilder()
+      .setOAuthToken(accessToken)
+      .setDeveloperKey(CONFIG.API_KEY)
+      .addView(view)
+      .setCallback(pickerCallback)
+      .build();
+    picker.setVisible(true);
+  }
+
+  async function pickerCallback(data) {
+    if (data.action === google.picker.Action.PICKED) {
+      const file = data.docs[0];
+      await downloadAndLoad(file.id, file.name);
+    } else if (data.action === google.picker.Action.CANCEL) {
+      setStatus("No file selected.");
+    }
+  }
+
+  async function downloadAndLoad(fileId, fileName) {
+    try {
+      setStatus("Downloading " + fileName + " …");
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+        { headers: { Authorization: "Bearer " + accessToken } }
+      );
+      if (!res.ok) {
+        throw new Error("Drive download failed (HTTP " + res.status + ")");
+      }
+      const buf = await res.arrayBuffer();
+
+      setStatus("Opening database…");
+      if (!SQL) {
+        SQL = await initSqlJs({
+          locateFile: (f) => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}`,
+        });
+      }
+      db = new SQL.Database(new Uint8Array(buf));
+
+      showSummary(fileName);
+      setStatus("Loaded successfully.");
+    } catch (err) {
+      setStatus("Could not load the database: " + err.message, true);
+    }
+  }
+
+  function showSummary(fileName) {
+    const custCount = db.exec("SELECT COUNT(*) FROM CustomerDetails")[0].values[0][0];
+    const pledgeCount = db.exec("SELECT COUNT(*) FROM PledgeDetails")[0].values[0][0];
+    const activeRows = db.exec(
+      "SELECT COUNT(*) FROM PledgeDetails WHERE Status = '1'"
+    );
+    const activeCount = activeRows.length ? activeRows[0].values[0][0] : 0;
+
+    document.getElementById("custCount").textContent = custCount;
+    document.getElementById("pledgeCount").textContent = pledgeCount;
+    document.getElementById("activeCount").textContent = activeCount;
+    document.getElementById("fileInfo").textContent = "Source: " + fileName;
+    summaryCard.classList.add("show");
+  }
+</script>
+
+</body>
+</html>
