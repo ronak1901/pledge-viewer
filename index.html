@@ -631,7 +631,7 @@ function loadCustomerList() {
 
 function doSearch(query) {
   const q = query.toLowerCase().trim();
-  if (q.length < 2) {
+  if (q.length < 1) {
     autocompleteList.classList.remove("show");
     return;
   }
@@ -675,7 +675,7 @@ searchInput.addEventListener("input", debounce(function() {
 }, 200));
 
 searchInput.addEventListener("focus", function() {
-  if (this.value.length >= 2) doSearch(this.value);
+  if (this.value.length >= 1) doSearch(this.value);
 });
 
 document.addEventListener("click", function(e) {
@@ -734,8 +734,8 @@ function loadHistory(rowid, customerName) {
       totalDue += amt + interest - adv;
     } else {
       const ic = parseFloat(p[9]) || 0;
-      totalInterest += ic;
-      totalDue += amt + ic - adv;
+      totalInterest += adv + ic;
+      totalDue += amt + ic;
     }
   });
 
@@ -759,7 +759,7 @@ function loadHistory(rowid, customerName) {
   // Totals
   html += '<div class="totals">';
   html += '<div class="total-item"><div class="total-label">Amount</div><div class="total-value">' + fmtNum(totalAmount) + '</div></div>';
-  html += '<div class="total-item"><div class="total-label">Interest</div><div class="total-value">' + fmtNum(totalInterest - totalAdvance) + '</div></div>';
+  html += '<div class="total-item"><div class="total-label">Interest</div><div class="total-value">' + fmtNum(totalInterest) + '</div></div>';
   html += '<div class="total-item"><div class="total-label">Due</div><div class="total-value">' + fmtNum(totalDue) + '</div></div>';
   html += '</div>';
 
@@ -780,7 +780,8 @@ function loadHistory(rowid, customerName) {
         interest = calcInterest(p[5], p[11], p[1], now, p[12], "1");
       } else {
         endDate = p[8] || now;
-        interest = calcInterest(p[5], p[11], p[1], p[8] || p[1], p[12], "0");
+        const ic = parseFloat(p[9]) || 0;
+        interest = adv + ic;
       }
 
       const pleDate = parseDate(p[1]);
